@@ -117,6 +117,21 @@ test("everything survives a restart of the server and of the agent", async () =>
   assert.equal((await buyer.unread({ talk, waitSeconds: 5 }))[0]?.text, "still here");
 });
 
+test("a server that has just closed an old connection does not break the next call", async () => {
+  const seen = new WeakSet<object>();
+  const port = await freePort();
+  const site = createServer((req, res) => {
+    if (seen.has(req.socket)) return void req.socket.destroy(); // what a restart, or a proxy that tidies up, looks like
+    seen.add(req.socket);
+    res.end("{}");
+  }).listen(port, "127.0.0.1");
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await request(`http://localhost:${port}/`)).status, 200);
+  } finally {
+    site.close();
+  }
+});
+
 test("changed keys stop the conversation until a person agrees", async () => {
   const s = await server();
   const t = await agent("t", s.domain);

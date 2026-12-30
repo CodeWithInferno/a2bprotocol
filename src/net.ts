@@ -71,6 +71,7 @@ export async function request(address: string, options: RequestOptions = {}): Pr
     const send = url.protocol === "https:" ? httpsRequest : httpRequest;
     req = send(url, {
       method: options.method ?? "GET",
+      agent: false, // a new connection every time: an old one may just have been closed by the other side
       headers: {
         accept: "application/json",
         ...(options.body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(options.body) }),
