@@ -1,0 +1,156 @@
+{
+  "note": "Test keys. Never use them for anything else.",
+  "domain": {
+    "name": "acme.com",
+    "file": {
+      "a2b": 1,
+      "signers": [
+        "zaFHdlgPN2GxixyBCOAxl39yOOSuuV9fcoDKyXDv9H4"
+      ]
+    },
+    "private": "SUaEF5mLeCjroAz3T7d8BkEUeSWHeN3wf4YIGjlshaU"
+  },
+  "card": {
+    "a2b": 1,
+    "address": "buyer@acme.com",
+    "about": "Buying for Acme",
+    "inbox": "https://acme.com/a2b/v1/inbox/buyer%40acme.com",
+    "strangers": true,
+    "listed": false,
+    "keys": {
+      "sign": "C2pIf2zv0hyyzFtdQACGj1ncRdCZtCcYiKkc8_sC24o",
+      "lock": "Nadzyr4vc3ZKBH9gY2ByUOk_3pJikxQpv99bc68rsBU"
+    },
+    "until": 1799236800
+  },
+  "sender": {
+    "address": "buyer@acme.com",
+    "keys": {
+      "sign": "C2pIf2zv0hyyzFtdQACGj1ncRdCZtCcYiKkc8_sC24o",
+      "lock": "Nadzyr4vc3ZKBH9gY2ByUOk_3pJikxQpv99bc68rsBU"
+    },
+    "private": {
+      "sign": "b5SDA7U2shNehN8FjWxeqyfLqb3Pdz6W-_GE-xdEVRU"
+    }
+  },
+  "receiver": {
+    "address": "hello@sunny.com",
+    "keys": {
+      "sign": "9FKwcTz9llkOJQeZnHB5vLPH7qEE5U8JzVthnEhngT8",
+      "lock": "wOLMY5WT74kMMEKvBT8SBlnCNQH3RpHX7ZDFg0Au0GU"
+    },
+    "private": {
+      "lock": "eN6q17H0dR2Fic8anxCg-LzL_oiMFM3BGb3Xsikk4H8"
+    }
+  },
+  "valid": {
+    "envelope": {
+      "card": {
+        "card": "eyJhMmIiOjEsImFkZHJlc3MiOiJidXllckBhY21lLmNvbSIsImFib3V0IjoiQnV5aW5nIGZvciBBY21lIiwiaW5ib3giOiJodHRwczovL2FjbWUuY29tL2EyYi92MS9pbmJveC9idXllciU0MGFjbWUuY29tIiwic3RyYW5nZXJzIjp0cnVlLCJsaXN0ZWQiOmZhbHNlLCJrZXlzIjp7InNpZ24iOiJDMnBJZjJ6djBoeXl6RnRkUUFDR2oxbmNSZENadENjWWlLa2M4X3NDMjRvIiwibG9jayI6Ik5hZHp5cjR2YzNaS0JIOWdZMkJ5VU9rXzNwSmlreFFwdjk5YmM2OHJzQlUifSwidW50aWwiOjE3OTkyMzY4MDB9",
+        "signature": "eGenCfLPObYWR_1L3tKJt_BcXtXKXzjjii8l4mOYQaE5btpu40R2proaNYoSeHKKmxhLfwJ5MM4-SmkAsSu5Cg"
+      },
+      "outside": "eyJhMmIiOjEsInR5cGUiOiJrbm9jayIsImlkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFsayI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQiIsImZyb20iOiJidXllckBhY21lLmNvbSIsInRvIjoiaGVsbG9Ac3VubnkuY29tIiwic2VudCI6MTc5ODYzMjAwMCwiZXhwaXJlcyI6MTc5ODYzMzgwMH0",
+      "sealed": "jLsm9ZRH8pxuTTJPxhnaLLBe0cGWYw0ealJhUrmBADHS97rRrSQHqZl7Hp8SsZstIJvUKVg3tx319BM3cdLXYIV4irixZRym1F5RU5gan_XkVH7WJV5sE0zcKevgL-MVw_Nebyy5NoryJqUcGGuJBv7BqNFRRoC6LG5uw5M1vEMW57He",
+      "signature": "Q-rQOdJ8CVL6vt2_b6ooYkH0clpSufn1Rh7t5yhcAIXvCFhkNMX0KrKUz0UWVstxjsE-IKEt5QXQYzEFdOceBg"
+    },
+    "outside": {
+      "a2b": 1,
+      "type": "knock",
+      "id": "AAAAAAAAAAAAAAAAAAAAAAAA",
+      "talk": "BBBBBBBBBBBBBBBBBBBBBBBB",
+      "from": "buyer@acme.com",
+      "to": "hello@sunny.com",
+      "sent": 1798632000,
+      "expires": 1798633800
+    },
+    "inside": {
+      "text": "Hi, we are 40 people and need health insurance. Größe: 40, 健康保険"
+    }
+  },
+  "invalid": [
+    {
+      "why": "the card is signed by another domain",
+      "signature_key": "C2pIf2zv0hyyzFtdQACGj1ncRdCZtCcYiKkc8_sC24o",
+      "fails_at": "card",
+      "envelope": {
+        "card": {
+          "card": "eyJhMmIiOjEsImFkZHJlc3MiOiJidXllckBhY21lLmNvbSIsImFib3V0IjoiQnV5aW5nIGZvciBBY21lIiwiaW5ib3giOiJodHRwczovL2FjbWUuY29tL2EyYi92MS9pbmJveC9idXllciU0MGFjbWUuY29tIiwic3RyYW5nZXJzIjp0cnVlLCJsaXN0ZWQiOmZhbHNlLCJrZXlzIjp7InNpZ24iOiJDMnBJZjJ6djBoeXl6RnRkUUFDR2oxbmNSZENadENjWWlLa2M4X3NDMjRvIiwibG9jayI6Ik5hZHp5cjR2YzNaS0JIOWdZMkJ5VU9rXzNwSmlreFFwdjk5YmM2OHJzQlUifSwidW50aWwiOjE3OTkyMzY4MDB9",
+          "signature": "2cN05VfzP8IBStDLl6BATsOydaDpkL5R_0e4jx707CWnH4Z8RByTgLs7FM4nrIlXGisdZqSObJC-Gz3ScMCEAw"
+        },
+        "outside": "eyJhMmIiOjEsInR5cGUiOiJrbm9jayIsImlkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFsayI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQiIsImZyb20iOiJidXllckBhY21lLmNvbSIsInRvIjoiaGVsbG9Ac3VubnkuY29tIiwic2VudCI6MTc5ODYzMjAwMCwiZXhwaXJlcyI6MTc5ODYzMzgwMH0",
+        "sealed": "jLsm9ZRH8pxuTTJPxhnaLLBe0cGWYw0ealJhUrmBADHS97rRrSQHqZl7Hp8SsZstIJvUKVg3tx319BM3cdLXYIV4irixZRym1F5RU5gan_XkVH7WJV5sE0zcKevgL-MVw_Nebyy5NoryJqUcGGuJBv7BqNFRRoC6LG5uw5M1vEMW57He",
+        "signature": "Q-rQOdJ8CVL6vt2_b6ooYkH0clpSufn1Rh7t5yhcAIXvCFhkNMX0KrKUz0UWVstxjsE-IKEt5QXQYzEFdOceBg"
+      }
+    },
+    {
+      "why": "text changed on the way",
+      "signature_key": "C2pIf2zv0hyyzFtdQACGj1ncRdCZtCcYiKkc8_sC24o",
+      "fails_at": "signature",
+      "envelope": {
+        "card": {
+          "card": "eyJhMmIiOjEsImFkZHJlc3MiOiJidXllckBhY21lLmNvbSIsImFib3V0IjoiQnV5aW5nIGZvciBBY21lIiwiaW5ib3giOiJodHRwczovL2FjbWUuY29tL2EyYi92MS9pbmJveC9idXllciU0MGFjbWUuY29tIiwic3RyYW5nZXJzIjp0cnVlLCJsaXN0ZWQiOmZhbHNlLCJrZXlzIjp7InNpZ24iOiJDMnBJZjJ6djBoeXl6RnRkUUFDR2oxbmNSZENadENjWWlLa2M4X3NDMjRvIiwibG9jayI6Ik5hZHp5cjR2YzNaS0JIOWdZMkJ5VU9rXzNwSmlreFFwdjk5YmM2OHJzQlUifSwidW50aWwiOjE3OTkyMzY4MDB9",
+          "signature": "eGenCfLPObYWR_1L3tKJt_BcXtXKXzjjii8l4mOYQaE5btpu40R2proaNYoSeHKKmxhLfwJ5MM4-SmkAsSu5Cg"
+        },
+        "outside": "eyJhMmIiOjEsInR5cGUiOiJrbm9jayIsImlkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFsayI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQiIsImZyb20iOiJidXllckBhY21lLmNvbSIsInRvIjoiaGVsbG9Ac3VubnkuY29tIiwic2VudCI6MTc5ODYzMjAwMCwiZXhwaXJlcyI6MTc5ODYzMzgwMH0",
+        "sealed": "ALsm9ZRH8pxuTTJPxhnaLLBe0cGWYw0ealJhUrmBADHS97rRrSQHqZl7Hp8SsZstIJvUKVg3tx319BM3cdLXYIV4irixZRym1F5RU5gan_XkVH7WJV5sE0zcKevgL-MVw_Nebyy5NoryJqUcGGuJBv7BqNFRRoC6LG5uw5M1vEMW57He",
+        "signature": "Q-rQOdJ8CVL6vt2_b6ooYkH0clpSufn1Rh7t5yhcAIXvCFhkNMX0KrKUz0UWVstxjsE-IKEt5QXQYzEFdOceBg"
+      }
+    },
+    {
+      "why": "outside changed on the way",
+      "signature_key": "C2pIf2zv0hyyzFtdQACGj1ncRdCZtCcYiKkc8_sC24o",
+      "fails_at": "signature",
+      "envelope": {
+        "card": {
+          "card": "eyJhMmIiOjEsImFkZHJlc3MiOiJidXllckBhY21lLmNvbSIsImFib3V0IjoiQnV5aW5nIGZvciBBY21lIiwiaW5ib3giOiJodHRwczovL2FjbWUuY29tL2EyYi92MS9pbmJveC9idXllciU0MGFjbWUuY29tIiwic3RyYW5nZXJzIjp0cnVlLCJsaXN0ZWQiOmZhbHNlLCJrZXlzIjp7InNpZ24iOiJDMnBJZjJ6djBoeXl6RnRkUUFDR2oxbmNSZENadENjWWlLa2M4X3NDMjRvIiwibG9jayI6Ik5hZHp5cjR2YzNaS0JIOWdZMkJ5VU9rXzNwSmlreFFwdjk5YmM2OHJzQlUifSwidW50aWwiOjE3OTkyMzY4MDB9",
+          "signature": "eGenCfLPObYWR_1L3tKJt_BcXtXKXzjjii8l4mOYQaE5btpu40R2proaNYoSeHKKmxhLfwJ5MM4-SmkAsSu5Cg"
+        },
+        "outside": "eyJhMmIiOjEsInR5cGUiOiJrbm9jayIsImlkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFsayI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQiIsImZyb20iOiJ4QGV2aWwuY29tIiwidG8iOiJoZWxsb0BzdW5ueS5jb20iLCJzZW50IjoxNzk4NjMyMDAwLCJleHBpcmVzIjoxNzk4NjMzODAwfQ",
+        "sealed": "jLsm9ZRH8pxuTTJPxhnaLLBe0cGWYw0ealJhUrmBADHS97rRrSQHqZl7Hp8SsZstIJvUKVg3tx319BM3cdLXYIV4irixZRym1F5RU5gan_XkVH7WJV5sE0zcKevgL-MVw_Nebyy5NoryJqUcGGuJBv7BqNFRRoC6LG5uw5M1vEMW57He",
+        "signature": "Q-rQOdJ8CVL6vt2_b6ooYkH0clpSufn1Rh7t5yhcAIXvCFhkNMX0KrKUz0UWVstxjsE-IKEt5QXQYzEFdOceBg"
+      }
+    },
+    {
+      "why": "signed by somebody else",
+      "signature_key": "C2pIf2zv0hyyzFtdQACGj1ncRdCZtCcYiKkc8_sC24o",
+      "fails_at": "signature",
+      "envelope": {
+        "card": {
+          "card": "eyJhMmIiOjEsImFkZHJlc3MiOiJidXllckBhY21lLmNvbSIsImFib3V0IjoiQnV5aW5nIGZvciBBY21lIiwiaW5ib3giOiJodHRwczovL2FjbWUuY29tL2EyYi92MS9pbmJveC9idXllciU0MGFjbWUuY29tIiwic3RyYW5nZXJzIjp0cnVlLCJsaXN0ZWQiOmZhbHNlLCJrZXlzIjp7InNpZ24iOiJDMnBJZjJ6djBoeXl6RnRkUUFDR2oxbmNSZENadENjWWlLa2M4X3NDMjRvIiwibG9jayI6Ik5hZHp5cjR2YzNaS0JIOWdZMkJ5VU9rXzNwSmlreFFwdjk5YmM2OHJzQlUifSwidW50aWwiOjE3OTkyMzY4MDB9",
+          "signature": "eGenCfLPObYWR_1L3tKJt_BcXtXKXzjjii8l4mOYQaE5btpu40R2proaNYoSeHKKmxhLfwJ5MM4-SmkAsSu5Cg"
+        },
+        "outside": "eyJhMmIiOjEsInR5cGUiOiJrbm9jayIsImlkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFsayI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQiIsImZyb20iOiJidXllckBhY21lLmNvbSIsInRvIjoiaGVsbG9Ac3VubnkuY29tIiwic2VudCI6MTc5ODYzMjAwMCwiZXhwaXJlcyI6MTc5ODYzMzgwMH0",
+        "sealed": "jLsm9ZRH8pxuTTJPxhnaLLBe0cGWYw0ealJhUrmBADHS97rRrSQHqZl7Hp8SsZstIJvUKVg3tx319BM3cdLXYIV4irixZRym1F5RU5gan_XkVH7WJV5sE0zcKevgL-MVw_Nebyy5NoryJqUcGGuJBv7BqNFRRoC6LG5uw5M1vEMW57He",
+        "signature": "cRwuQuGaDsyHwd7rPvlFys1ibhbwg2WicR7B0GlT1nzKc0SHyQslynvB5RbEX15bDReJ-FHfhoeK0AQB3lb0DA"
+      }
+    },
+    {
+      "why": "a thief signs somebody else's sealed text as their own",
+      "signature_key": "X-bDM3nFIA-kVPfLGigtN3CwxXik4JPYpPalTR5FCA4",
+      "fails_at": "lock",
+      "envelope": {
+        "card": {
+          "card": "eyJhMmIiOjEsImFkZHJlc3MiOiJidXllckBhY21lLmNvbSIsImFib3V0IjoiQnV5aW5nIGZvciBBY21lIiwiaW5ib3giOiJodHRwczovL2FjbWUuY29tL2EyYi92MS9pbmJveC9idXllciU0MGFjbWUuY29tIiwic3RyYW5nZXJzIjp0cnVlLCJsaXN0ZWQiOmZhbHNlLCJrZXlzIjp7InNpZ24iOiJDMnBJZjJ6djBoeXl6RnRkUUFDR2oxbmNSZENadENjWWlLa2M4X3NDMjRvIiwibG9jayI6Ik5hZHp5cjR2YzNaS0JIOWdZMkJ5VU9rXzNwSmlreFFwdjk5YmM2OHJzQlUifSwidW50aWwiOjE3OTkyMzY4MDB9",
+          "signature": "eGenCfLPObYWR_1L3tKJt_BcXtXKXzjjii8l4mOYQaE5btpu40R2proaNYoSeHKKmxhLfwJ5MM4-SmkAsSu5Cg"
+        },
+        "outside": "eyJhMmIiOjEsInR5cGUiOiJrbm9jayIsImlkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFsayI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQiIsImZyb20iOiJ4QGV2aWwuY29tIiwidG8iOiJoZWxsb0BzdW5ueS5jb20iLCJzZW50IjoxNzk4NjMyMDAwLCJleHBpcmVzIjoxNzk4NjMzODAwfQ",
+        "sealed": "jLsm9ZRH8pxuTTJPxhnaLLBe0cGWYw0ealJhUrmBADHS97rRrSQHqZl7Hp8SsZstIJvUKVg3tx319BM3cdLXYIV4irixZRym1F5RU5gan_XkVH7WJV5sE0zcKevgL-MVw_Nebyy5NoryJqUcGGuJBv7BqNFRRoC6LG5uw5M1vEMW57He",
+        "signature": "f3wkQ9GoRkD0LDuFqa5z9JNtv4txOAimJLht_efmL7VA9KD78TiPzpawRIT2_VbALCx2SUL0I35SVCMlk7G3AA"
+      }
+    },
+    {
+      "why": "locked for another receiver",
+      "signature_key": "C2pIf2zv0hyyzFtdQACGj1ncRdCZtCcYiKkc8_sC24o",
+      "fails_at": "lock",
+      "envelope": {
+        "card": {
+          "card": "eyJhMmIiOjEsImFkZHJlc3MiOiJidXllckBhY21lLmNvbSIsImFib3V0IjoiQnV5aW5nIGZvciBBY21lIiwiaW5ib3giOiJodHRwczovL2FjbWUuY29tL2EyYi92MS9pbmJveC9idXllciU0MGFjbWUuY29tIiwic3RyYW5nZXJzIjp0cnVlLCJsaXN0ZWQiOmZhbHNlLCJrZXlzIjp7InNpZ24iOiJDMnBJZjJ6djBoeXl6RnRkUUFDR2oxbmNSZENadENjWWlLa2M4X3NDMjRvIiwibG9jayI6Ik5hZHp5cjR2YzNaS0JIOWdZMkJ5VU9rXzNwSmlreFFwdjk5YmM2OHJzQlUifSwidW50aWwiOjE3OTkyMzY4MDB9",
+          "signature": "eGenCfLPObYWR_1L3tKJt_BcXtXKXzjjii8l4mOYQaE5btpu40R2proaNYoSeHKKmxhLfwJ5MM4-SmkAsSu5Cg"
+        },
+        "outside": "eyJhMmIiOjEsInR5cGUiOiJrbm9jayIsImlkIjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIiwidGFsayI6IkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQiIsImZyb20iOiJidXllckBhY21lLmNvbSIsInRvIjoiaGVsbG9Ac3VubnkuY29tIiwic2VudCI6MTc5ODYzMjAwMCwiZXhwaXJlcyI6MTc5ODYzMzgwMH0",
+        "sealed": "MZTOBrzfTzAR1IYMaWLEeLibeIFZrUJjcy2O3I72EES04PgIfOX_ali76lRSjW2Wjayu7PIMq8U4mj90i4j9KtdmqepZci6gU6Fyp-2DVc6QfPICcvrfHZsNFsJAZFsaG0UYDVY-wBATlV9ti0s431H0V43MX3aVbXN0kCjqg5UODkGy",
+        "signature": "i6YuKbcUJ88YZL5FE8sylx42Ccqw3V3R-cZ4wdnWoD55MmNUf3oucPVKaCf0FvH8ybwGCNvNy-2yS3OQb7STBg"
+      }
+    }
+  ]
+}

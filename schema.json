@@ -1,0 +1,239 @@
+{
+  "title": "A2B version 1",
+  "domainFile": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "a2b": {
+        "type": "number",
+        "const": 1
+      },
+      "signers": {
+        "minItems": 1,
+        "maxItems": 5,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$"
+        }
+      }
+    },
+    "required": [
+      "a2b",
+      "signers"
+    ],
+    "additionalProperties": false
+  },
+  "signedCard": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "card": {
+        "type": "string",
+        "maxLength": 8192,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "signature": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{86}$"
+      }
+    },
+    "required": [
+      "card",
+      "signature"
+    ],
+    "additionalProperties": false
+  },
+  "card": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "a2b": {
+        "type": "number",
+        "const": 1
+      },
+      "address": {
+        "type": "string",
+        "maxLength": 254,
+        "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59}))$"
+      },
+      "about": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$"
+      },
+      "inbox": {
+        "type": "string",
+        "maxLength": 500,
+        "format": "uri"
+      },
+      "strangers": {
+        "type": "boolean"
+      },
+      "listed": {
+        "type": "boolean"
+      },
+      "keys": {
+        "type": "object",
+        "properties": {
+          "sign": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "lock": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "required": [
+          "sign",
+          "lock"
+        ],
+        "additionalProperties": false
+      },
+      "until": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "a2b",
+      "address",
+      "about",
+      "inbox",
+      "strangers",
+      "listed",
+      "keys",
+      "until"
+    ],
+    "additionalProperties": false
+  },
+  "envelope": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "card": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "type": "string",
+            "maxLength": 8192,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{86}$"
+          }
+        },
+        "required": [
+          "card",
+          "signature"
+        ],
+        "additionalProperties": false
+      },
+      "outside": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "sealed": {
+        "type": "string",
+        "minLength": 64,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "signature": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{86}$"
+      }
+    },
+    "required": [
+      "card",
+      "outside",
+      "sealed",
+      "signature"
+    ],
+    "additionalProperties": false
+  },
+  "outside": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "a2b": {
+        "type": "number",
+        "const": 1
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "knock",
+          "answer",
+          "message",
+          "close"
+        ]
+      },
+      "id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$"
+      },
+      "talk": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$"
+      },
+      "from": {
+        "type": "string",
+        "maxLength": 254,
+        "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59}))$"
+      },
+      "to": {
+        "type": "string",
+        "maxLength": 254,
+        "pattern": "^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59}))$"
+      },
+      "sent": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      },
+      "expires": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "a2b",
+      "type",
+      "id",
+      "talk",
+      "from",
+      "to",
+      "sent",
+      "expires"
+    ],
+    "additionalProperties": false
+  },
+  "inside": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "maxLength": 30000
+      },
+      "answer": {
+        "type": "string",
+        "enum": [
+          "yes",
+          "no",
+          "human"
+        ]
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  }
+}

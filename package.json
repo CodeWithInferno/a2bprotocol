@@ -1,0 +1,56 @@
+{
+  "name": "a2bprotocol",
+  "version": "0.1.0",
+  "description": "A2B, the protocol from company A to company B: one company's agent talks to another company's agent.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CodeWithInferno/a2bprotocol.git"
+  },
+  "homepage": "https://github.com/CodeWithInferno/a2bprotocol#readme",
+  "bugs": "https://github.com/CodeWithInferno/a2bprotocol/issues",
+  "keywords": [
+    "a2b",
+    "agent",
+    "ai-agents",
+    "agent-to-agent",
+    "protocol",
+    "mcp",
+    "hpke",
+    "ed25519"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "a2b": "dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "SPEC.md",
+    "schema.json",
+    "vectors"
+  ],
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "test": "node --disable-warning=ExperimentalWarning --test 'test/*.test.ts'",
+    "generate": "node --disable-warning=ExperimentalWarning vectors/generate.ts",
+    "a2b": "node --disable-warning=ExperimentalWarning src/cli.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "hpke": "1.1.10",
+    "tldts": "^7.6.10",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}
