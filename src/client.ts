@@ -9,7 +9,7 @@ import { checkSignature, type Keys, newId, newKeys, newSignKey, open, type Pair,
 import { fetchCard, originOf, type Reply, request } from "./net.ts";
 import { type Result, testInbox } from "./tester.ts";
 import { z } from "zod";
-import { Card, type DomainFile, Envelope, Inside, LIMITS, now, type Outside, parse, parseAddress, Refusal, REFUSALS, type RefusalCode, SignedCard, VERSION } from "./protocol.ts";
+import { Card, type DomainFile, Envelope, Inside, LIMITS, now, type Outside, parse, parseAddress, Refusal, REFUSALS, type RefusalCode, saneTimes, SignedCard, VERSION } from "./protocol.ts";
 
 export const defaultHome = (): string => process.env.A2B_HOME ?? join(homedir(), ".a2b");
 
@@ -23,6 +23,8 @@ export type Message = {
 export type Talk = { talk: string; with: string; state: string; started_by_you: boolean };
 /** "not_confirmed": their inbox did not answer. It may have arrived, and we keep trying until it expires. */
 export type Delivery = "delivered" | "not_confirmed";
+/** Always closed on our side. "not_told": they were not told, and we do not keep trying. */
+export type Closing = Delivery | "not_told" | "already_closed";
 
 const MAX_POLL_SECONDS = 25;
 const DAY = 86_400;
@@ -116,7 +118,7 @@ export class Agent {
     const parsed = parseAddress(o.address);
     if (!parsed) throw new Error(`"${o.address}" is not an address, it should look like name@company.com`);
     if (this.ready && this.address !== o.address) throw new Error(`this folder already belongs to ${this.address}, use another A2B_HOME`);
-    const server = o.server ?? parsed.domain;
+    const server = o.server ?? this.get("server") ?? parsed.domain;
     const saved = this.get("keys");
     const keys = saved ? (JSON.parse(saved) as Keys) : await newKeys();
     if (!saved) this.set("keys", JSON.stringify(keys)); // saved first: a crash here must not lose a registered key
@@ -134,14 +136,30 @@ export class Agent {
     this.set("server", server);
     this.set("directory", o.directory ?? this.get("directory") ?? server);
     this.set("card", JSON.stringify(card));
-    if (card.listed) await this.publish();
+    // With an own domain the directory reads the card from that site, so the new file has to be there first.
+    if (this.hosted && card.listed) await this.publish();
+    else if (this.hosted) await this.unlist();
     return card;
   }
 
+  /** A directory that reads "listed": false removes its copy, and says no. */
+  private async unlist(): Promise<void> {
+    const directory = this.get("listed in");
+    if (!directory) return;
+    try {
+      await this.publish(directory);
+    } catch (error) {
+      if (!(error instanceof Refusal && error.code === "not_authorized")) {
+        throw new Error(`your card has changed, but ${directory} still lists the old one: ${(error as Error).message}. Run the same command again later`);
+      }
+      this.set("listed in", "");
+    }
+  }
+
   /** Ask the directory to copy this card. It only does if the card says "listed". */
-  async publish(): Promise<void> {
-    const directory = this.must("directory");
+  async publish(directory = this.must("directory")): Promise<void> {
     unwrap(await request(`${originOf(directory)}/a2b/v1/directory`, { method: "POST", body: JSON.stringify({ address: this.address }), trusted: directory === this.server }));
+    this.set("listed in", directory);
   }
 
   // ---- find ----
@@ -164,7 +182,12 @@ export class Agent {
     if (saved && (saved.sign !== card.keys.sign || saved.lock !== card.keys.lock)) {
       throw new Error(`the keys of ${address} have changed since you last talked. That can be normal, or somebody may have taken over their site. Ask them another way, then run: a2b trust ${address}`);
     }
-    return { card, known: saved !== undefined };
+    return { card, known: this.isContact(address) };
+  }
+
+  /** The opposite of a stranger: we said yes to them once, or they answered a knock of ours. */
+  private isContact(address: string): boolean {
+    return this.db.prepare("SELECT 1 FROM messages WHERE peer = ? AND type = 'answer' AND (direction = 'in' OR answer = 'yes')").get(address) !== undefined;
   }
 
   private remember(card: Card): void {
@@ -194,7 +217,7 @@ export class Agent {
   async answer(talk: string, answer: "yes" | "no" | "human", text: string): Promise<Delivery> {
     const t = this.talk(talk);
     if (t.started_by_you) throw new Error("you started this conversation, so the other side answers");
-    if (t.state !== "waiting") throw new Error(`this knock was already answered, the conversation is ${t.state}`);
+    if (t.state !== "waiting") throw new Error(`there is no knock to answer, this conversation is ${t.state}`);
     const { card } = await this.peer(t.with);
     if (answer === "yes") await this.updateTalk(talk, t.with, "open");
     try {
@@ -212,14 +235,15 @@ export class Agent {
     return this.deliver((await this.peer(t.with)).card, "message", talk, { text });
   }
 
-  async end(talk: string, text = ""): Promise<void> {
+  async end(talk: string, text = ""): Promise<Closing> {
     const t = this.talk(talk);
-    if (t.state === "closed") return;
+    if (t.state === "closed") return "already_closed";
     await this.closeTalk(talk, t.with);
     try {
-      await this.deliver((await this.peer(t.with)).card, "close", talk, { text });
+      return await this.deliver((await this.peer(t.with)).card, "close", talk, { text });
     } catch (error) {
-      if (!(error instanceof Refusal)) throw error; // they closed it first, or are gone: closed either way
+      if (!(error instanceof Refusal)) throw error;
+      return error.code === "talk_closed" || error.code === "no_such_talk" ? "delivered" : "not_told"; // the first two: they closed it before us
     }
   }
 
@@ -251,7 +275,7 @@ export class Agent {
         await post(card, row.envelope, own ? 3 : 1);
         this.remember(card);
       } catch (error) {
-        if (error instanceof Refusal) refusal = error;
+        if (error instanceof Refusal && !(row.tries > 0 && PASSING.has(error.code))) refusal = error;
         else if (row.expires > now()) {
           // The whole conversation waits, because messages must arrive in order.
           this.db.prepare("UPDATE outbox SET tries = tries + 1, next = ? WHERE talk = ?").run(now() + backoff(row.tries), talk);
@@ -273,6 +297,7 @@ export class Agent {
         if (row.id !== own && row.type !== "close") {
           this.notice(newId(), talk, row.peer, (refusal.code === "expired"
             ? `Your ${row.type} to ${row.peer} may not have arrived: their inbox never confirmed it.`
+            : row.tries > 0 && !SURELY_NEW.has(refusal.code) ? `Your ${row.type} to ${row.peer} may not have arrived: their inbox did not confirm it at first, and refused it later (${refusal.code}).`
             : `Your ${row.type} to ${row.peer} was refused by their inbox (${refusal.code}).`)
             + (rest.length ? ` What you said after it (${rest.length}) was not sent.` : ""));
         }
@@ -351,7 +376,7 @@ export class Agent {
     try {
       const envelope = parse(Envelope, raw, "envelope");
       o = readOutside(envelope);
-      if (o.to !== this.address) return "done";
+      if (o.to !== this.address || !saneTimes(o)) return "done";
       const saved = this.db.prepare("SELECT sign, lock FROM peers WHERE address = ?").get(o.from) as { sign: string; lock: string } | undefined;
       if (saved?.sign !== readCard(envelope.card).keys.sign) {
         // Read once per round, however many messages they sent: a slow website costs one wait.
@@ -365,17 +390,18 @@ export class Agent {
       }
       inside = await open(this.keys, envelope);
     } catch (error) {
-      return error instanceof Refusal && error.code === "sender_unreachable" ? "later" : "done";
+      return error instanceof Refusal && (error.code === "sender_unreachable" || error.code === "no_such_address") ? "later" : "done";
     }
+    if (o.type !== "answer" && inside.answer !== undefined) return "done"; // a yes in a knock would open the conversation by itself
     // An error below is a problem on this computer: it goes up, and the message stays on the server.
     const saidNo = this.atomic(() => {
-      const talk = this.db.prepare("SELECT state FROM talks WHERE talk = ? AND peer = ?").get(o.talk, o.from);
+      const talk = this.db.prepare("SELECT state, mine FROM talks WHERE talk = ? AND peer = ?").get(o.talk, o.from);
       const has = (what: string) => this.db.prepare(`SELECT 1 FROM messages WHERE talk = ? AND peer = ? AND ${what}`).get(o.talk, o.from) !== undefined;
       const fits = o.type === "knock" ? !this.db.prepare("SELECT 1 FROM talks WHERE talk = ?").get(o.talk) // an ID belongs to one conversation, whoever sends it
         : o.type === "answer" ? talk?.state === "sent" && inside.answer !== undefined
         // There has to be a yes, which the server cannot see. Without looking at the state, because this may have been sent
         // just before we closed, or prove that a yes arrived which we thought was lost.
-        : o.type === "message" ? has("answer = 'yes'")
+        : o.type === "message" ? has("type = 'answer' AND answer = 'yes'")
         : talk !== undefined && !has("type = 'close' AND direction = 'in'");
       if (!fits) return false;
       if (o.type === "message") this.setState(o.talk, o.from, "open");
@@ -383,9 +409,11 @@ export class Agent {
       else this.db.prepare("DELETE FROM outbox WHERE talk = ? AND peer = ? AND type IN ('knock', 'answer')").run(o.talk, o.from); // they react, so it did arrive
       if (o.type === "close" || inside.answer === "no") this.setState(o.talk, o.from, "closed");
       if (o.type === "answer" && inside.answer === "yes") this.setState(o.talk, o.from, "open");
-      const first = !this.db.prepare("SELECT 1 FROM peers WHERE address = ?").get(o.from);
+      const first = !this.isContact(o.from);
       if (card) this.remember(card);
-      this.save(o, inside, "in", first);
+      // Before a yes only the knock itself is heard. Taking it back closes the conversation, says nothing and wakes nobody.
+      const takenBack = o.type === "close" && talk?.mine === 0 && !has("type = 'answer' AND answer = 'yes'");
+      this.save(o, takenBack ? { text: "" } : inside, "in", first, takenBack);
       return o.type === "answer" && inside.answer === "no";
     });
     if (saidNo) await this.closeTalk(o.talk, o.from);
@@ -405,11 +433,11 @@ export class Agent {
     }
   }
 
-  private save(o: Outside, inside: Inside, direction: "in" | "out", first: boolean): void {
+  private save(o: Outside, inside: Inside, direction: "in" | "out", first: boolean, read = direction === "out"): void {
     const peer = direction === "in" ? o.from : o.to;
     this.db.prepare(`INSERT OR IGNORE INTO messages (id, talk, peer, direction, type, answer, text, first, at, read)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(o.id, o.talk, peer, direction, o.type, inside.answer ?? null, inside.text,
-      first && o.type === "knock" ? 1 : 0, now(), direction === "out" ? 1 : 0);
+      first && o.type === "knock" ? 1 : 0, o.sent, read ? 1 : 0); // the signed time, because an inbox may hand it over late
   }
 
   /** New messages, for one conversation or all. Each is returned once. */
@@ -422,6 +450,15 @@ export class Agent {
       if (o.signal?.aborted) return []; // nobody is listening any more, so leave them unread
       const found = this.takeUnread(o.talk);
       if (found.length || Date.now() >= until) return found;
+    }
+  }
+
+  /** After sending: the replies, if any. The message is on its way, so a wait that fails must not look like a message that failed. */
+  async replies(talk: string, status: Delivery, waitSeconds: number, signal?: AbortSignal): Promise<{ talk: string; status: Delivery; new_messages: Message[]; error?: string }> {
+    try {
+      return { talk, status, new_messages: await this.unread({ talk, waitSeconds, ...(signal ? { signal } : {}) }) };
+    } catch (error) {
+      return { talk, status, new_messages: [], error: `could not wait for a reply: ${(error as Error).message}` };
     }
   }
 
@@ -504,14 +541,21 @@ const senderOf = (raw: unknown): string | undefined => {
 /** 15 seconds, then twice as long every time, at most 10 minutes. */
 const backoff = (tries: number): number => Math.min(600, 15 * 2 ** Math.min(tries, 10));
 
+/** An inbox only refuses with these after it has looked for the ID, so the envelope did not arrive earlier either. */
+const SURELY_NEW = new Set<RefusalCode>(["already_knocking", "no_strangers", "no_such_talk", "talk_closed"]);
+
+/** It could not check the envelope right now. If an earlier try may have arrived, keep trying. */
+const PASSING = new Set<RefusalCode>(["busy", "sender_unreachable"]);
+
 /** A Refusal means a clear no. Any other error means we do not know if it arrived. */
 async function post(card: Card, envelope: string, attempts: number): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
-      unwrap(await request(card.inbox, { method: "POST", body: envelope }));
-      return;
+      const { status } = unwrap(await request(card.inbox, { method: "POST", body: envelope })) as { status?: string };
+      if (status === "received" || status === "already_received") return;
+      throw new Error(`the inbox of ${card.address} gave an answer that is not A2B`);
     } catch (error) {
-      if (error instanceof Refusal && error.code !== "server_error") throw new Refusal(error.code, `the inbox of ${card.address} refused: ${error.message}`);
+      if (error instanceof Refusal && error.code !== "server_error" && (attempt === 1 || SURELY_NEW.has(error.code))) throw new Refusal(error.code, `the inbox of ${card.address} refused: ${error.message}`);
       if (attempt >= attempts) throw new Error((error as Error).message);
     }
     await new Promise((r) => setTimeout(r, 300 * attempt));

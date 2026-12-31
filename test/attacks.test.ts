@@ -1,11 +1,11 @@
 // One test for every hole a review found. Each of these worked once.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
+import { copyFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { after, test } from "node:test";
 import { promisify } from "node:util";
-import { newId, newKeys, newSignKey, type Pair, seal, type Sender, signCard } from "../src/crypto.ts";
+import { newId, newKeys, newSignKey, type Pair, seal, sealOutside, type Sender, signCard } from "../src/crypto.ts";
 import { request } from "../src/net.ts";
 import { type Card, now, type Outside, Refusal, type RefusalCode } from "../src/protocol.ts";
 import { fetchCard } from "../src/net.ts";
@@ -216,7 +216,7 @@ test("a text cannot look like a message from somebody else in the terminal", asy
 test("waiting on one conversation does not hide the others from the bell", async () => {
   const t = await agent("two-things", B.domain), a = await agent("a1", A.domain), b = await agent("b1", A.domain);
   const { talk } = await t.knock(a.address, "hi");
-  await b.knock(t.address, "urgent");
+  const urgent = await b.knock(t.address, "urgent");
   assert.deepEqual(await t.unread({ talk }), []);
   assert.equal((await t.waiting(0)).count, 1);
   const before = now();
@@ -224,11 +224,12 @@ test("waiting on one conversation does not hide the others from the bell", async
   assert.equal((await t.waiting(0)).count, 0);
   t.unreadSince(before); // the AI that read it crashed
   assert.equal((await t.unread())[0]?.text, "urgent");
+  await t.answer(urgent.talk, "yes", "on it");
   // an app that stopped listening does not eat the message
   const gone = new AbortController();
   const listening = t.unread({ waitSeconds: 20, signal: gone.signal });
   gone.abort();
-  await b.end((b.talks()[0]!).talk);
+  await b.end(urgent.talk);
   assert.deepEqual(await listening, []);
   assert.equal((await t.unread())[0]?.type, "close");
 });
@@ -326,4 +327,215 @@ test("long lines are broken with a | in front, also in a narrow terminal", async
   const { stdout } = await promisify(execFile)(process.execPath, ["--disable-warning=ExperimentalWarning", "--input-type=module", "-e", script], { env: { ...process.env, A2B_HOME: home } });
   const lines = stdout.trimEnd().split("\n").slice(1);
   assert.ok(lines.length > 5 && lines.every((l) => l.startsWith("  | ") && [...l].reduce((n, c) => n + (c < "\x7f" ? 1 : 2), 0) <= 40), stdout);
+});
+
+test("a yes hidden in a knock does not open the conversation, whatever the inbox lets through", async () => {
+  const s = await server();
+  const t = await agent("t", s.domain), a = await agent("sly", A.domain);
+  const post = async (type: Outside["type"], talk: string, inside: { text: string; answer?: "yes" }) =>
+    request(t.card.inbox, { method: "POST", body: JSON.stringify(await seal(senderOf(a), t.card, { type, talk, from: a.address, to: t.address, inside })) });
+  const hidden = newId();
+  await post("knock", hidden, { text: "hi", answer: "yes" });
+  assert.deepEqual(await t.unread(), [], "an answer has no place in a knock");
+  await a.db.exec("DELETE FROM talks");
+  s.inbox.db.exec("DELETE FROM talks");
+  const { talk } = await a.knock(t.address, "a normal knock");
+  s.inbox.db.exec("UPDATE talks SET state = 'open'"); // a dishonest inbox
+  await post("message", talk, { text: "as I said" });
+  assert.deepEqual((await t.unread()).map((m) => m.text), ["a normal knock"]);
+});
+
+test("a stranger gets one text per knock: taking it back says nothing and wakes nobody", async () => {
+  const t = await agent("calm", B.domain), a = await agent("chatty", A.domain);
+  const { talk } = await a.knock(t.address, "first");
+  assert.deepEqual((await t.unread()).map((m) => m.text), ["first"]);
+  assert.equal(await a.end(talk, "and another thing"), "delivered");
+  assert.equal((await t.waiting(0)).count, 0);
+  assert.equal(t.talks()[0]?.state, "closed");
+  assert.deepEqual(t.history(talk).map((m) => [m.type, m.text]), [["knock", "first"], ["close", ""]]);
+});
+
+test("nobody can find out whom an address has blocked by using that name", async () => {
+  const t = await agent("discreet", B.domain), a = await agent("unwanted", A.domain);
+  await t.block(a.address);
+  const thief = await person(newSignKey(), a.address);
+  assert.equal(await send(thief, t.card), "bad_card");
+  await assert.rejects(a.knock(t.address, "hi"), refused("blocked"));
+});
+
+test("an inbox at a host does not leave the host's other customers without a limit", async () => {
+  const s = await server({ domain: "inbox.host.com", limits: { strangersPerCompany: 2 } });
+  const t = await person(newSignKey(), "t@inbox.host.com");
+  const card = JSON.parse(Buffer.from(t.sender.card.card, "base64url").toString()) as Card;
+  s.inbox.db.prepare("INSERT INTO users (address, card, daily, created) VALUES (?, ?, 100, 0)").run(t.address, JSON.stringify(card));
+  const key = newSignKey(), got: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const domain = `s${i}.host.com`, from = await person(key, `x@${domain}`);
+    s.inbox["signers"].set(domain, { until: now() + 300, keys: Promise.resolve([key.public]) }); // in place of real DNS
+    const e = await seal(from.sender, card, { type: "knock", talk: newId(), from: from.address, to: t.address, inside: { text: "hi" } });
+    got.push(await s.inbox.receive(t.address, e, "caller").then((r) => r.status, (error: Refusal) => error.code));
+  }
+  assert.deepEqual(got, ["received", "received", "busy"]);
+});
+
+test("an inbox restored from a backup loses nothing that arrives afterwards", async () => {
+  const file = `${folder()}.db`, home = folder();
+  const first = await server({ file });
+  const t = await agent("t", first.domain, {}, home), a = await agent("regular", A.domain);
+  await first.stop();
+  copyFileSync(file, `${file}.backup`);
+  const second = await server({ file, port: first.port });
+  for (const text of ["1", "2", "3"]) {
+    await a.end((await a.knock(t.address, text)).talk);
+    await t.unread();
+  }
+  await second.stop();
+  await server({ file: `${file}.backup`, port: first.port });
+  await a.knock(t.address, "after the restore");
+  assert.deepEqual((await t.unread()).map((m) => m.text), ["after the restore"]);
+});
+
+test("a registered address keeps both of its keys", async () => {
+  const t = await agent("steady", B.domain);
+  const keys = { ...senderOf(t).keys, lock: (await newKeys()).lock };
+  t.db.prepare("UPDATE me SET v = ? WHERE k = 'keys'").run(JSON.stringify(keys));
+  await assert.rejects(t.init({ address: t.address, about: "x" }), refused("address_taken"));
+});
+
+test("whoever is no longer listed is no longer found", async () => {
+  const t = await agent("baker", B.domain, { about: "Sourdough bread", listed: true }), a = await agent("hungry", A.domain);
+  assert.equal((await a.find("sourdough", B.domain)).length, 1);
+  await t.init({ address: t.address, about: "Sourdough bread" });
+  assert.deepEqual(await a.find("sourdough", B.domain), []);
+});
+
+test("a domain file that is not one is the domain's problem, not a broken envelope", async () => {
+  const port = await freePort();
+  const site = createServer((_req, res) => { res.end(JSON.stringify({ hello: "world" })); }).listen(port, "127.0.0.1");
+  sites.push(() => { site.closeAllConnections(); site.close(); });
+  const t = await agent("reader2", B.domain);
+  assert.equal(await send(await person(newSignKey(), `x@localhost:${port}`), t.card), "sender_unreachable");
+});
+
+test("closing works when the other side is gone, and says that they may not know", async () => {
+  const s = await server();
+  const t = await agent("gone", s.domain), a = await agent("closer", A.domain);
+  const { talk } = await a.knock(t.address, "hi");
+  await s.stop();
+  assert.equal(await a.end(talk), "not_told");
+  assert.equal(a.talks()[0]?.state, "closed");
+  assert.equal(await a.end(talk), "already_closed");
+});
+
+test("a message shows the time its sender signed, also when the inbox hands it over late", async () => {
+  const t = await agent("late", B.domain), a = await agent("early", A.domain);
+  const sent = now() - 1200;
+  const e = await sealOutside(senderOf(a), t.card, { a2b: 1, type: "knock", id: newId(), talk: newId(), from: a.address, to: t.address, sent, expires: sent + 1800 }, { text: "hi" });
+  await request(t.card.inbox, { method: "POST", body: JSON.stringify(e) });
+  assert.equal((await t.unread())[0]?.at, new Date(sent * 1000).toISOString());
+});
+
+test("an envelope with impossible times is dropped, and takes no other message with it", async () => {
+  const s = await server();
+  const t = await agent("t", s.domain), a = await agent("honest3", A.domain);
+  await a.knock(t.address, "a normal knock");
+  const huge = 9_000_000_000_000;
+  const e = await sealOutside(senderOf(a), t.card, { a2b: 1, type: "knock", id: newId(), talk: newId(), from: a.address, to: t.address, sent: huge, expires: huge + 60 }, { text: "boom" });
+  s.inbox.db.prepare("INSERT INTO messages (seq, owner, sender, id, envelope, at) VALUES (?, ?, ?, ?, ?, ?)").run(Date.now() + 1000, t.address, a.address, newId(), JSON.stringify(e), now()); // a dishonest inbox
+  assert.deepEqual((await t.unread()).map((m) => m.text), ["a normal knock"]);
+});
+
+test("a wait that fails does not make a message look unsent", async () => {
+  const s = await server();
+  const t = await agent("listener", B.domain), a = await agent("waiter", s.domain);
+  const { talk, status } = await a.knock(t.address, "hi");
+  await s.stop();
+  const r = await a.replies(talk, status, 1);
+  assert.deepEqual([r.talk, r.status, r.new_messages], [talk, "delivered", []]);
+  assert.match(r.error!, /could not wait/);
+});
+
+test("only the side that was knocked on can answer, also when the conversation is open", async () => {
+  const t = await agent("open-one", B.domain), a = await agent("pushy", A.domain);
+  const { talk } = await a.knock(t.address, "hi");
+  await t.unread();
+  await t.answer(talk, "yes", "hello");
+  const e = await seal(senderOf(a), t.card, { type: "answer", talk, from: a.address, to: t.address, inside: { text: "x", answer: "yes" } });
+  assert.equal(((await request(t.card.inbox, { method: "POST", body: JSON.stringify(e) })).body as { code: string }).code, "no_such_talk");
+});
+
+test("something that is not an inbox does not count as delivered", async () => {
+  const port = await freePort();
+  const site = createServer((_req, res) => { res.end(JSON.stringify({ ok: true })); }).listen(port, "127.0.0.1");
+  sites.push(() => { site.closeAllConnections(); site.close(); });
+  const a = await agent("trusting", A.domain);
+  const card = (await fetchCard((await agent("real2", B.domain)).address)).card;
+  a["peer"] = async () => ({ card: { ...card, inbox: `http://localhost:${port}/x` }, known: false });
+  assert.equal((await a.knock(card.address, "hi")).status, "not_confirmed");
+});
+
+test("a deleted address leaves the directory, and a directory that is down is asked again", async () => {
+  const site = await company((res, req) => { const f = files.get(req.url ?? ""); res.writeHead(f ? 200 : 404).end(JSON.stringify(f ?? {})); });
+  const files = new Map<string, unknown>();
+  const x = await site.person("former");
+  files.set("/.well-known/a2b/former.json", x.sender.card);
+  const list = async () => (await request(`http://${B.domain}/a2b/v1/directory`, { method: "POST", body: JSON.stringify({ address: x.address }) })).status;
+  const found = async () => (await (await agent("seeker2", A.domain, { directory: B.domain })).find("former")).length;
+  assert.equal(await list(), 200);
+  const seeker = await agent("seeker3", A.domain);
+  assert.equal((await seeker.find("former", B.domain)).length, 1);
+  files.clear();
+  assert.equal(await list(), 404);
+  assert.equal(await found(), 0);
+
+  const D = await server(), file = D.inbox.options.file;
+  const t = await agent("shy2", A.domain, { about: "Rare stamps", listed: true, directory: D.domain });
+  await D.stop();
+  await assert.rejects(t.init({ address: t.address, about: "Rare stamps" }), /still lists the old one/);
+  await server({ file, port: D.port, domain: D.domain });
+  await t.init({ address: t.address, about: "Rare stamps" });
+  assert.deepEqual(await seeker.find("stamps", D.domain), []);
+});
+
+test("a refusal after a lost reply does not delete what may have arrived", async () => {
+  const [front, back] = [await freePort(), await freePort()];
+  await server({ domain: `localhost:${front}`, port: back });
+  const proxy = await lossy(`localhost:${back}`);
+  await proxy.listen(front);
+  const t = await agent("blocks-later", `localhost:${front}`), a = await agent("sender3", A.domain);
+  proxy.state.lose = 3;
+  const { talk, status } = await a.knock(t.address, "did you get this?");
+  assert.equal(status, "not_confirmed");
+  await t.block(a.address);
+  a.db.prepare("UPDATE outbox SET next = 0").run();
+  await a.sync();
+  assert.match((await a.unread())[0]!.text, /may not have arrived.*blocked/);
+  assert.equal(a.history(talk)[0]?.text, "did you get this?");
+});
+
+test("an inbox that is only busy after a lost reply does not end the conversation", async () => {
+  const [front, back] = [await freePort(), await freePort()];
+  const s = await server({ domain: `localhost:${front}`, port: back, limits: { lookupsAtOnce: 5 } });
+  const proxy = await lossy(`localhost:${back}`);
+  await proxy.listen(front);
+  const t = await agent("crowded", `localhost:${front}`), a = await agent("sender4", A.domain);
+  proxy.state.lose = 3;
+  const { talk } = await a.knock(t.address, "are you busy?");
+  s.inbox["signers"].clear(); // it has to look up the sender again, and cannot
+  s.inbox["limits"].lookupsAtOnce = 0;
+  assert.equal(await send(await (await company(() => {})).person("x"), t.card), "busy", "refused before it looks for the ID");
+  a.db.prepare("UPDATE outbox SET next = 0").run();
+  await a.sync();
+  s.inbox["limits"].lookupsAtOnce = 5;
+  await t.unread();
+  await t.answer(talk, "yes", "not any more");
+  assert.deepEqual((await a.unread()).map((m) => m.text), ["not any more"]);
+});
+
+test("a stranger stays a stranger until somebody answers", async () => {
+  const t = await agent("quiet2", B.domain), a = await agent("again", A.domain);
+  await a.end((await a.knock(t.address, "one")).talk);
+  await a.knock(t.address, "two");
+  assert.deepEqual((await t.unread()).map((m) => m.first_contact), [true, true]);
+  assert.equal((await a.lookUp(t.address)).talked_before, false);
 });

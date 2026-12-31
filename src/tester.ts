@@ -45,6 +45,9 @@ export async function testInbox(target: string, me: Sender & { address: string }
   await check("addressed to somebody else", ["no_such_address"], await make(outside({ to: other })));
   await check("expired", ["expired"], await make(outside({ sent: now() - 7200, expires: now() - 3600 })));
   await check("valid for a year", ["bad_shape"], await make(outside({ expires: now() + 31_536_000 })));
+  await check("valid for more than an hour, most of it over", ["bad_shape"], await make(outside({ sent: now() - 7200, expires: now() + 600 })));
+  await check("sent tomorrow", ["bad_shape"], await make(outside({ sent: now() + 86_400, expires: now() + 86_700 })));
+  await check("expired, to an address that does not exist", ["no_such_address"], await make(outside({ to: other, sent: now() - 7200, expires: now() - 3600 })));
   await check("sender does not exist", ["bad_card"], await make(outside({ from: ghost }), fakeCard(ghost, stranger)));
   await check("message without a knock", ["no_such_talk"], await make(outside({ type: "message" })));
   await check("answer without a knock", ["no_such_talk"], await make(outside({ type: "answer" })));

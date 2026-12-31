@@ -5,7 +5,7 @@ import { type ClientRequest, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { openCard } from "./crypto.ts";
-import { type Card, devMode, DomainFile, LIMITS, parse, parseAddress, Refusal, SignedCard } from "./protocol.ts";
+import { type Card, devMode, DomainFile, LIMITS, parse, parseAddress, Refusal, type RefusalCode, SignedCard } from "./protocol.ts";
 
 const privateRanges = new BlockList();
 for (const [net, bits] of [
@@ -14,15 +14,15 @@ for (const [net, bits] of [
   ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) privateRanges.addSubnet(net, bits, "ipv4");
 
-/** IPv6: only 2000::/3 is the public internet, minus the ranges that can carry an IPv4 address inside. */
+/** IPv6: only 2000::/3 is the public internet, minus its special ranges and those that can carry an IPv4 address inside. */
 const publicV6 = new BlockList();
 publicV6.addSubnet("2000::", 3, "ipv6");
-const tunnelV6 = new BlockList();
-for (const [net, bits] of [["2001::", 32], ["2001:db8::", 32], ["2002::", 16]] as const) tunnelV6.addSubnet(net, bits, "ipv6");
+const specialV6 = new BlockList();
+for (const [net, bits] of [["2001::", 23], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]] as const) specialV6.addSubnet(net, bits, "ipv6");
 
 export function isPublicAddress(ip: string): boolean {
   if (isIP(ip) === 4) return !privateRanges.check(ip, "ipv4");
-  return isIP(ip) === 6 && publicV6.check(ip, "ipv6") && !tunnelV6.check(ip, "ipv6");
+  return isIP(ip) === 6 && publicV6.check(ip, "ipv6") && !specialV6.check(ip, "ipv6");
 }
 
 type LookupDone = (err: Error | null, address?: string | LookupAddress[], family?: number) => void;
@@ -72,6 +72,7 @@ export async function request(address: string, options: RequestOptions = {}): Pr
     req = send(url, {
       method: options.method ?? "GET",
       agent: false, // a new connection every time: an old one may just have been closed by the other side
+      ...({ autoSelectFamilyAttemptTimeout: 1000 } as object), // Node gives an IP address 250 ms, too short for a server on another continent
       headers: {
         accept: "application/json",
         ...(options.body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(options.body) }),
@@ -104,28 +105,28 @@ export async function request(address: string, options: RequestOptions = {}): Pr
 
 export const originOf = (domain: string): string => (devMode() && domain.startsWith("localhost:") ? `http://${domain}` : `https://${domain}`);
 
-async function fetchFile(domain: string, path: string): Promise<unknown> {
+async function fetchFile(domain: string, path: string, missing: RefusalCode = "sender_unreachable"): Promise<unknown> {
   let reply: Reply;
   try {
     reply = await request(`${originOf(domain)}/.well-known/${path}`, { maxBytes: LIMITS.cardBytes, timeoutMs: 5000 });
   } catch (error) {
     throw new Refusal("sender_unreachable", `could not read ${domain}: ${(error as Error).message}`);
   }
-  if (reply.status !== 200) throw new Refusal("sender_unreachable", `${domain} has no /.well-known/${path} (${reply.status})`);
+  if (reply.status !== 200) throw new Refusal(reply.status === 404 || reply.status === 410 ? missing : "sender_unreachable", `${domain} has no /.well-known/${path} (${reply.status})`);
   return reply.body;
 }
 
 /** The keys that may vouch for addresses at this domain. */
 export async function fetchSigners(domain: string): Promise<string[]> {
-  return parse(DomainFile, await fetchFile(domain, "a2b.json"), `a2b.json of ${domain}`).signers;
+  return parse(DomainFile, await fetchFile(domain, "a2b.json"), `a2b.json of ${domain}`, "sender_unreachable").signers;
 }
 
 /** Read a card live from the domain in the address. That domain is what proves who somebody is. */
 export async function fetchCard(address: string): Promise<{ card: Card; signed: SignedCard }> {
   const parsed = parseAddress(address);
   if (!parsed) throw new Refusal("bad_shape", `"${address}" is not an A2B address, it should look like name@company.com`);
-  const [signers, file] = await Promise.all([fetchSigners(parsed.domain), fetchFile(parsed.domain, `a2b/${parsed.name}.json`)]);
-  const signed = parse(SignedCard, file, `card of ${address}`);
+  const [signers, file] = await Promise.all([fetchSigners(parsed.domain), fetchFile(parsed.domain, `a2b/${parsed.name}.json`, "no_such_address")]);
+  const signed = parse(SignedCard, file, `card of ${address}`, "sender_unreachable");
   const card = openCard(signed, signers);
   if (card.address !== address) throw new Refusal("bad_card", `the card at ${address} says it belongs to ${card.address}`);
   return { card, signed };

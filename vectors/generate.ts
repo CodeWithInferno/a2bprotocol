@@ -1,11 +1,12 @@
-// Writes schema.json and vectors/v1.json. Run it only when the protocol changes: other languages test against these files.
+// Writes schema.json. With --vectors it also makes new test vectors, with new keys: only when the protocol changes, because
+// other languages test against that file.
 import { writeFileSync } from "node:fs";
 import { z } from "zod";
 import { newKeys, newSignKey, sealOutside, sign, signCard } from "../src/crypto.ts";
 import { Card, DomainFile, Envelope, Inside, type Outside, Outside as OutsideSchema, SignedCard } from "../src/protocol.ts";
 
 const here = (file: string) => new URL(file, import.meta.url);
-const schema = (s: z.ZodType) => z.toJSONSchema(s);
+const schema = (s: z.ZodType) => z.toJSONSchema(s, { io: "input" }); // what a reader has to accept, so unknown fields stay allowed where the protocol allows them
 writeFileSync(here("../schema.json"), `${JSON.stringify({ title: "A2B version 1", domainFile: schema(DomainFile), signedCard: schema(SignedCard), card: schema(Card), envelope: schema(Envelope), outside: schema(OutsideSchema), inside: schema(Inside) }, null, 2)}\n`);
 
 const [sender, receiver, thief] = await Promise.all([newKeys(), newKeys(), newKeys()]);
@@ -21,7 +22,7 @@ const flip = (s: string) => (s[0] === "A" ? "B" : "A") + s.slice(1);
 const renamed = Buffer.from(JSON.stringify({ ...outside, from: "x@evil.com" })).toString("base64url");
 const forOther = await sealOutside(from, { keys: pub(thief) }, outside, inside);
 
-writeFileSync(here("v1.json"), `${JSON.stringify({
+if (process.argv.includes("--vectors")) writeFileSync(here("v1.json"), `${JSON.stringify({
   note: "Test keys. Never use them for anything else.",
   domain: { name: "acme.com", file: { a2b: 1, signers: [acme.public] }, private: acme.private },
   card,

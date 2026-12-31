@@ -21,8 +21,7 @@
     "required": [
       "a2b",
       "signers"
-    ],
-    "additionalProperties": false
+    ]
   },
   "signedCard": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -89,8 +88,7 @@
         "required": [
           "sign",
           "lock"
-        ],
-        "additionalProperties": false
+        ]
       },
       "until": {
         "type": "integer",
@@ -107,8 +105,7 @@
       "listed",
       "keys",
       "until"
-    ],
-    "additionalProperties": false
+    ]
   },
   "envelope": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -175,11 +172,11 @@
       },
       "id": {
         "type": "string",
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$"
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{21,63}$"
       },
       "talk": {
         "type": "string",
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$"
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{21,63}$"
       },
       "from": {
         "type": "string",
@@ -233,7 +230,6 @@
     },
     "required": [
       "text"
-    ],
-    "additionalProperties": false
+    ]
   }
 }

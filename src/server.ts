@@ -11,7 +11,7 @@ import { z } from "zod";
 import { checkSignature, newSignKey, openCard, type Pair, readCard, readOutside, signCard, verify } from "./crypto.ts";
 import { fetchCard, fetchSigners } from "./net.ts";
 import {
-  Card, devMode, Envelope, LIMITS, now, type Outside, parse, parseAddress, parseJson, Refusal, REFUSALS, SignedCard, VERSION,
+  Card, devMode, Envelope, Id, LIMITS, now, type Outside, parse, parseAddress, parseJson, Refusal, REFUSALS, saneTimes, SignedCard, VERSION,
 } from "./protocol.ts";
 
 export type ServerOptions = {
@@ -62,15 +62,16 @@ const companyOf = (domain: string): string => getDomain(domain) ?? domain;
 
 const OwnerProof = z.strictObject({
   address: z.string(), server: z.string(), method: z.string(), path: z.string(),
-  body: z.string(), at: z.number().int(), nonce: z.string().min(16).max(64),
+  body: z.string(), at: z.number().int(), nonce: z.string().min(22).max(64),
 });
 const Register = z.strictObject({ card: Card, signed: SignedCard.optional(), invite: z.string().max(200).optional() });
-const TalkUpdate = z.strictObject({ talk: z.string().min(16).max(64), peer: z.string().max(254), state: z.enum(["sent", "open", "closed"]) });
+const TalkUpdate = z.strictObject({ talk: Id, peer: z.string().max(254), state: z.enum(["sent", "open", "closed"]) });
 const BlockUpdate = z.strictObject({ who: z.string().min(3).max(254), blocked: z.boolean() });
 const Settings = z.strictObject({ strangersPerDay: z.number().int().min(0).max(100_000) });
 
 type User = { address: string; card: Card; signed: SignedCard | null; daily: number };
-type Talk = { state: "sent" | "waiting" | "open" | "closed"; count: number };
+/** origin: who knocked. "us" is the owner of this inbox. */
+type Talk = { state: "sent" | "waiting" | "open" | "closed"; origin: "us" | "known" | "stranger"; count: number };
 
 export class Inbox {
   readonly db: DatabaseSync;
@@ -90,6 +91,7 @@ export class Inbox {
     if (options.file !== ":memory:") chmodSync(options.file, 0o600); // it holds this domain's private key
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA secure_delete = ON; -- erased means overwritten, not only marked as free
       CREATE TABLE IF NOT EXISTS users (address TEXT PRIMARY KEY, card TEXT NOT NULL, signed TEXT, daily INTEGER NOT NULL, created INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS server (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS messages (
@@ -182,14 +184,9 @@ export class Inbox {
     const envelope = parse(Envelope, body, "envelope");
     const o = readOutside(envelope);
     if (o.to !== ownerAddress) throw new Refusal("no_such_address", "this message is addressed to somebody else");
-    const t = now();
-    if (o.expires <= t) throw new Refusal("expired", "this message has expired");
-    if (o.sent > t + LIMITS.clockSkewSeconds || o.expires > t + LIMITS.lifetimeSeconds + LIMITS.clockSkewSeconds || o.expires <= o.sent) {
-      throw new Refusal("bad_shape", "sent and expires do not make sense");
-    }
-    const owner = this.user(ownerAddress);
-    if (!owner) throw new Refusal("no_such_address", `${ownerAddress} does not exist here`);
-    this.refuseBlocked(owner, o);
+    if (!this.user(ownerAddress)) throw new Refusal("no_such_address", `${ownerAddress} does not exist here`);
+    if (o.expires <= now()) throw new Refusal("expired", "this message has expired");
+    if (!saneTimes(o)) throw new Refusal("bad_shape", "sent and expires do not make sense");
     const card = await this.proveSender(envelope.card, o.from, caller);
     if (!checkSignature(card, envelope)) {
       throw new Refusal("bad_signature", `this was not signed by ${o.from}`);
@@ -209,7 +206,7 @@ export class Inbox {
 
   private accept(ownerAddress: string, o: Outside, envelope: Envelope): { status: "received" | "already_received" } {
     const owner = this.user(ownerAddress)!;
-    this.refuseBlocked(owner, o);
+    this.refuseBlocked(owner, o); // only now, or anybody could ask in somebody else's name whom this owner has blocked
     if (this.db.prepare("SELECT 1 FROM messages WHERE owner = ? AND sender = ? AND id = ?").get(owner.address, o.from, o.id)) {
       return { status: "already_received" };
     }
@@ -218,15 +215,18 @@ export class Inbox {
     if (unread.total >= this.limits.unreadPerOwner || unread.theirs >= this.limits.unreadPerSender) {
       throw new Refusal("busy", `${owner.address} has too many unread messages`);
     }
-    const talk = this.db.prepare("SELECT state, count FROM talks WHERE owner = ? AND talk = ? AND peer = ?")
+    const talk = this.db.prepare("SELECT state, origin, count FROM talks WHERE owner = ? AND talk = ? AND peer = ?")
       .get(owner.address, o.talk, o.from) as Talk | undefined;
 
     this.db.exec("BEGIN IMMEDIATE");
     try {
       if (o.type === "knock") this.acceptKnock(owner, o, talk);
       else this.acceptReply(owner, o, talk);
-      this.db.prepare("INSERT INTO messages (owner, sender, id, envelope, at) VALUES (?, ?, ?, ?, ?)")
-        .run(owner.address, o.from, o.id, JSON.stringify(envelope), now());
+      // The number is the time in milliseconds, so it also grows after this file was restored from a backup. A counter would
+      // start again at an old number, and the owner's "I have everything up to N" would erase what they never saw.
+      this.db.prepare(`INSERT INTO messages (seq, owner, sender, id, envelope, at)
+        VALUES (max(?, 1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'messages'), 0)), ?, ?, ?, ?, ?)`)
+        .run(Date.now(), owner.address, o.from, o.id, JSON.stringify(envelope), now());
       this.db.exec("COMMIT");
     } catch (error) {
       this.db.exec("ROLLBACK");
@@ -238,7 +238,8 @@ export class Inbox {
 
   private acceptKnock(owner: User, o: Outside, talk: Talk | undefined): void {
     if (talk) throw new Refusal("already_knocking", "this conversation already exists");
-    const company = companyOf(parseAddress(o.from)!.domain);
+    const { domain } = parseAddress(o.from)!;
+    const company = companyOf(domain);
     const one = (sql: string, ...values: (string | number)[]) => this.db.prepare(sql).get(...values)?.n as number;
     if (one("SELECT count(*) n FROM talks WHERE owner = ? AND peer = ? AND state = 'waiting' AND at > ?", owner.address, o.from, now() - 7 * DAY) > 0) {
       throw new Refusal("already_knocking", "you already have a knock waiting for an answer here");
@@ -255,7 +256,7 @@ export class Inbox {
         throw new Refusal("busy", "too many new knocks from you today");
       }
       // Not for this server's own addresses: it decides itself who gets one.
-      if (company !== companyOf(this.options.domain)
+      if (domain !== this.options.domain
         && one("SELECT count(*) n FROM talks WHERE owner = ? AND origin = 'stranger' AND at > ? AND company = ?", owner.address, since, company) >= this.limits.strangersPerCompany) {
         throw new Refusal("busy", `too many new knocks from ${company} today`);
       }
@@ -271,7 +272,7 @@ export class Inbox {
     if (!talk) throw new Refusal("no_such_talk", "there is no such conversation between you two");
     if (talk.state === "closed") throw new Refusal("talk_closed", "this conversation is closed");
     if (talk.count >= this.limits.messagesPerTalk && o.type !== "close") throw new Refusal("busy", "this conversation has reached its message limit");
-    if (o.type === "answer" && talk.state === "waiting") throw new Refusal("no_such_talk", "you knocked, so you cannot answer");
+    if (o.type === "answer" && talk.origin !== "us") throw new Refusal("no_such_talk", "you knocked, so you cannot answer");
     if (o.type === "message" && talk.state !== "open") throw new Refusal("no_such_talk", "wait for an answer to your knock first");
     const state = o.type === "answer" ? "open" : o.type === "close" ? "closed" : talk.state;
     this.db.prepare("UPDATE talks SET state = ?, count = count + 1, known = CASE WHEN ? = 'answer' THEN 1 ELSE known END WHERE owner = ? AND talk = ? AND peer = ?")
@@ -304,7 +305,8 @@ export class Inbox {
     if (this.proveOwner(req, path, body, card.keys.sign) !== card.address) throw new Refusal("not_authorized", "the card is for another address");
     const current = this.user(card.address);
     if (!current && this.options.invite && invite !== this.options.invite) throw new Refusal("not_authorized", "you need an invite code for this server");
-    if (current && current.card.keys.sign !== card.keys.sign) throw new Refusal("address_taken", `${card.address} is already taken`);
+    const { sign, lock } = current?.card.keys ?? card.keys;
+    if (sign !== card.keys.sign || lock !== card.keys.lock) throw new Refusal("address_taken", `${card.address} is already taken`);
     if (parseAddress(card.address)!.domain !== this.options.domain) {
       // An address on the company's own domain: that domain has to vouch for this card.
       if (!signed) throw new Refusal("not_authorized", `${card.address} is not on this server's domain, so its card needs a signature from that domain`);
@@ -313,8 +315,8 @@ export class Inbox {
     }
     if (!current) this.count("new addresses", DAY, caller, this.limits.addressesPerCaller);
     const added = this.db.prepare(`INSERT INTO users (address, card, signed, daily, created) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT (address) DO UPDATE SET card = excluded.card, signed = excluded.signed WHERE json_extract(users.card, '$.keys.sign') = ?`)
-      .run(card.address, JSON.stringify(card), signed ? JSON.stringify(signed) : null, this.limits.strangersPerDay, now(), card.keys.sign);
+      ON CONFLICT (address) DO UPDATE SET card = excluded.card, signed = excluded.signed WHERE json_extract(users.card, '$.keys') = json_extract(excluded.card, '$.keys')`)
+      .run(card.address, JSON.stringify(card), signed ? JSON.stringify(signed) : null, this.limits.strangersPerDay, now());
     if (added.changes === 0) throw new Refusal("address_taken", `${card.address} is already taken`);
     return { status: "ok", card: this.publicCard(this.user(card.address)!) };
   }
@@ -394,13 +396,16 @@ export class Inbox {
     const { address } = parse(z.strictObject({ address: z.string() }), parseJson(body, "request"), "request");
     const { domain } = parseAddress(address) ?? {};
     if (!domain) throw new Refusal("bad_shape", "not a valid address");
-    const card = domain === this.options.domain ? this.user(address)?.card : (await this.lookup(domain, caller, () => fetchCard(address))).card;
-    if (!card) throw new Refusal("no_such_address", `${address} does not exist here`);
+    const card = domain === this.options.domain ? this.user(address)?.card
+      : await this.lookup(domain, caller, () => fetchCard(address)).then((found) => found.card, (error) => {
+        if (error instanceof Refusal && error.code === "no_such_address") return undefined; // its domain has deleted it
+        throw error;
+      });
     this.db.exec("BEGIN IMMEDIATE");
     try {
       this.db.prepare("DELETE FROM directory_words WHERE rowid = (SELECT n FROM directory WHERE address = ?)").run(address);
       this.db.prepare("DELETE FROM directory WHERE address = ?").run(address);
-      if (card.listed) {
+      if (card?.listed) {
         const n = this.db.prepare("INSERT INTO directory (address, at) VALUES (?, ?)").run(address, now()).lastInsertRowid;
         this.db.prepare("INSERT INTO directory_words (rowid, address, about) VALUES (?, ?, ?)").run(n, address, card.about);
       }
@@ -409,6 +414,7 @@ export class Inbox {
       this.db.exec("ROLLBACK");
       throw error;
     }
+    if (!card) throw new Refusal("no_such_address", `${address} does not exist`);
     if (!card.listed) throw new Refusal("not_authorized", `${address} has not asked to be listed (its card says "listed": false)`);
     return { status: "ok" };
   }

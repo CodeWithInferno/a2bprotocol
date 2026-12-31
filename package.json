@@ -1,6 +1,6 @@
 {
   "name": "a2bprotocol",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A2B, the protocol from company A to company B: one company's agent talks to another company's agent.",
   "license": "Apache-2.0",
   "repository": {

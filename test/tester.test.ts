@@ -9,7 +9,7 @@ test("our own inbox passes every check", async () => {
   await agent("target", t.domain);
   const results = await (await agent("me", s.domain)).test(`target@${t.domain}`);
   assert.deepEqual(results.filter((r) => !r.ok), []);
-  assert.equal(results.length, 22);
+  assert.equal(results.length, 25);
 });
 
 test("the tester catches an inbox that accepts everything", async () => {

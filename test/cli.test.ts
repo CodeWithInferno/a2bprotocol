@@ -30,3 +30,15 @@ test("the tour in the docs works", async () => {
 test("a wrong option gets one clear line, not a crash report", async () => {
   await assert.rejects(acme("inbox", "--nonsense"), (e: { code: number; stderr: string }) => e.code === 1 && /^error: Unknown option '--nonsense'.*\n$/.test(e.stderr));
 });
+
+test("programs get the same shape every time, also for a refusal", async () => {
+  const { talk } = JSON.parse(await acme("knock", `hello@${domain}`, "Me again", "--json"));
+  await sunny("inbox");
+  assert.deepEqual(JSON.parse(await sunny("answer", talk, "yes", "Hello", "--json")), { talk, status: "delivered", new_messages: [] });
+  await acme("inbox");
+  await sunny("say", talk, "What do you need?");
+  const said = JSON.parse(await acme("say", talk, "Hi", "--wait", "1", "--json"));
+  assert.deepEqual([said.status, said.new_messages[0].text], ["delivered", "What do you need?"]);
+  await acme("knock", `hello@${domain}`, "One more");
+  await assert.rejects(acme("knock", `hello@${domain}`, "And one more", "--json"), (e: { code: number; stdout: string }) => e.code === 1 && JSON.parse(e.stdout).refused === "already_knocking");
+});

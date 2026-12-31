@@ -38,8 +38,20 @@ test("two AI apps talk through the MCP tools", async () => {
 
     const no = await A.call("knock", { address: `nobody@${s.domain}`, text: "hi" });
     assert.equal(no.error, true);
-    assert.equal(no.value.refused, "sender_unreachable");
+    assert.equal(no.value.refused, "no_such_address");
   } finally {
     await Promise.all([A.client.close(), B.client.close()]);
+  }
+});
+
+test("without an address the server starts and says what to do", async () => {
+  const { client, call } = await connect(folder());
+  try {
+    assert.match(client.getInstructions() ?? "", /a2b init/);
+    const r = await call("inbox");
+    assert.equal(r.error, true);
+    assert.match(r.value.error, /a2b init/);
+  } finally {
+    await client.close();
   }
 });

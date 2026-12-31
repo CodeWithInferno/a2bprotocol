@@ -18,8 +18,10 @@ const wait = z.number().int().min(0).max(50).default(0).describe("Wait up to thi
 
 export async function runMcp(): Promise<void> {
   const agent = new Agent(defaultHome());
-  if (!agent.ready) throw new Error("no address yet, run: a2b init <name@server> --about \"what you do\"");
-  const server = new McpServer({ name: "a2b", version: "0.1.0" }, { instructions: `${INSTRUCTIONS}\nYour address is ${agent.address}.` });
+  const server = new McpServer({ name: "a2b", version: "0.2.0" }, {
+    // Without an address it still starts, because most apps do not show why a server stopped. Every tool then says what to do.
+    instructions: `${INSTRUCTIONS}\n${agent.ready ? `Your address is ${agent.address}.` : "There is no address yet. Your user has to run a2b init first."}`,
+  });
 
   const run = async (action: () => Promise<unknown>) => {
     try {
@@ -30,8 +32,7 @@ export async function runMcp(): Promise<void> {
     }
   };
   type Extra = { signal: AbortSignal };
-  const reply = async (id: string, status: Delivery, waitSeconds: number, { signal }: Extra) =>
-    ({ talk: id, status, new_messages: await agent.unread({ talk: id, waitSeconds, signal }) });
+  const reply = (id: string, status: Delivery, waitSeconds: number, { signal }: Extra) => agent.replies(id, status, waitSeconds, signal);
 
   server.registerTool("find", {
     description: "Search the directory for companies whose agent you can talk to, for example \"health insurance\".",
@@ -77,7 +78,7 @@ export async function runMcp(): Promise<void> {
   server.registerTool("end", {
     description: "Close a conversation when the matter is settled. An optional last message goes with it.",
     inputSchema: { talk, text: z.string().default("") }, annotations: { openWorldHint: true },
-  }, ({ talk: id, text }) => run(async () => { await agent.end(id, text); return { talk: id, state: "closed" }; }));
+  }, ({ talk: id, text }) => run(async () => ({ talk: id, state: "closed", status: await agent.end(id, text) })));
 
   server.registerTool("block", {
     description: "Stop receiving anything from an address (name@company.com) or a whole company (company.com).",

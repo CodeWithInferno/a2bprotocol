@@ -28,7 +28,8 @@ export function parseAddress(address: string): { name: string; domain: string } 
 
 const Address = z.string().max(254).refine((a) => parseAddress(a) !== null, "not an A2B address (name@domain)").meta({ pattern: ADDRESS.source });
 const Key = z.string().regex(/^[A-Za-z0-9_-]{43}$/, "a 32-byte key in base64url");
-const Id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/);
+/** 22 characters are 128 bits. */
+export const Id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{21,63}$/);
 const Seconds = z.number().int().positive();
 
 export const Card = z.object({
@@ -113,11 +114,15 @@ export class Refusal extends Error {
 
 export const now = (): number => Math.floor(Date.now() / 1000);
 
-export function parse<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+/** The times of an envelope, apart from whether it has expired: the inbox and the agent both check them. */
+export const saneTimes = (o: Outside): boolean =>
+  o.sent <= now() + LIMITS.clockSkewSeconds && o.expires > o.sent && o.expires - o.sent <= LIMITS.lifetimeSeconds;
+
+export function parse<T>(schema: z.ZodType<T>, value: unknown, what: string, code: RefusalCode = "bad_shape"): T {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   const issue = result.error.issues[0];
-  throw new Refusal("bad_shape", `${what}: ${issue?.path.join(".") || "value"} ${issue?.message ?? "is wrong"}`);
+  throw new Refusal(code, `${what}: ${issue?.path.join(".") || "value"} ${issue?.message ?? "is wrong"}`);
 }
 
 export function parseJson(text: string, what: string): unknown {

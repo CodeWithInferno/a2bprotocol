@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 import { Agent, type Delivery, type Message } from "./client.ts";
 import { runMcp } from "./mcp.ts";
-import { now } from "./protocol.ts";
+import { now, Refusal } from "./protocol.ts";
 import { startServer } from "./server.ts";
 
 process.removeAllListeners("warning"); // node:sqlite is marked experimental in Node 22
@@ -50,12 +50,19 @@ const read = () => parseArgs({
     file: { type: "string" }, "per-hour": { type: "string" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" },
   },
 });
+const fail = (error: Error): void => {
+  if (process.argv.includes("--json")) console.log(JSON.stringify({ ...(error instanceof Refusal ? { refused: error.code } : {}), error: error.message }));
+  else console.error(clean(`error: ${error.message}`));
+  process.exitCode = 1;
+};
+/** Text from strangers goes to a terminal here, so control characters must not reach it. */
+const clean = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\n" ? c : ""));
 let args: ReturnType<typeof read>;
 try {
   args = read();
 } catch (error) {
-  console.error(`error: ${(error as Error).message}`);
-  process.exit(1);
+  fail(error as Error);
+  process.exit();
 }
 const { values: o, positionals: p } = args;
 
@@ -68,8 +75,6 @@ const number = (value: string | undefined, fallback: number): number => {
   if (!Number.isInteger(n) || n < 0) throw new Error(`"${value}" is not a whole number`);
   return n;
 };
-/** Text from strangers goes to a terminal here, so control characters must not reach it. */
-const clean = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === "\n" ? c : ""));
 const print = (value: unknown, text: string): void => console.log(o.json ? JSON.stringify(value) : clean(text));
 /** Break long lines here, because a terminal would break them without the "|". Letters outside ASCII can be two wide. */
 const wrap = (text: string): string[] => {
@@ -89,6 +94,10 @@ const line = (m: Message): string =>
   `${m.type === "notice" ? "a2b" : m.direction === "in" ? m.with : "you"} [${m.type}${m.answer ? ` ${m.answer}` : ""}${m.first_contact ? ", first contact" : ""}] talk ${m.talk}\n${clean(m.text).split("\n").flatMap(wrap).map((l) => `  | ${l}`).join("\n")}`;
 const NOT_CONFIRMED = "their inbox did not answer, a2b keeps trying for half an hour while you use it";
 const show = (messages: Message[]): void => print(messages, messages.length ? messages.map(line).join("\n") : "nothing new");
+const CLOSED = {
+  delivered: "closed", already_closed: "it was closed already", not_told: "closed on your side, but they could not be told",
+  not_confirmed: `closed on your side, but ${NOT_CONFIRMED}`,
+};
 
 async function main(): Promise<void> {
   const [command, a, b, ...rest] = p;
@@ -117,11 +126,7 @@ async function main(): Promise<void> {
     case "look-up": { const c = await me.lookUp(need(a, "the address")); return print(c, `${c.address}\n  ${c.about}\n  takes strangers: ${c.takes_strangers ? "yes" : "no"}, talked before: ${c.talked_before ? "yes" : "no"}`); }
     case "knock": {
       const { talk, status } = await me.knock(need(a, "the address"), need(text, "the text"));
-      if (!o.json) console.log(`${status === "delivered" ? "knocked" : NOT_CONFIRMED}, talk ${talk}`);
-      const replies = wait ? await me.unread({ talk, waitSeconds: wait }) : [];
-      if (o.json) console.log(JSON.stringify({ talk, status, new_messages: replies }));
-      else if (wait) show(replies);
-      return;
+      return report(me, talk, status, `${status === "delivered" ? "knocked" : NOT_CONFIRMED}, talk ${talk}`);
     }
     case "inbox": return show(await me.unread({ waitSeconds: wait }));
     case "answer": {
@@ -130,7 +135,7 @@ async function main(): Promise<void> {
       break;
     }
     case "say": status = await me.say(need(a, "the talk"), need(text, "the text")); break;
-    case "end": await me.end(need(a, "the talk"), text); return print({ state: "closed" }, "closed");
+    case "end": { const closing = await me.end(need(a, "the talk"), text); return print({ state: "closed", status: closing }, CLOSED[closing]); }
     case "history": return a ? show(me.history(a)) : print(me.talks(), me.talks().map((t) => `${t.talk}  ${t.with}  ${t.state}`).join("\n") || "no conversations yet");
     case "limit": await me.setStrangersPerDay(number(need(a, "the number"), 0)); return print({ strangersPerDay: Number(a) }, `at most ${a} strangers a day`);
     case "block": case "unblock": await me.block(need(a, "who to block"), command === "block"); return print({ who: a, blocked: command === "block" }, `${command}ed ${a}`);
@@ -144,8 +149,17 @@ async function main(): Promise<void> {
     }
     default: throw new Error(`unknown command "${command}". Run a2b --help`);
   }
-  if (wait && a) show(await me.unread({ talk: a, waitSeconds: wait }));
-  else print({ status }, status === "delivered" ? "sent" : NOT_CONFIRMED);
+  return report(me, a!, status, status === "delivered" ? "sent" : NOT_CONFIRMED);
+}
+
+/** What was sent, and with --wait the replies. */
+async function report(me: Agent, talk: string, status: Delivery, text: string): Promise<void> {
+  if (!o.json) console.log(text);
+  const wait = number(o.wait, 0);
+  const result = wait ? await me.replies(talk, status, wait) : { talk, status, new_messages: [] as Message[] };
+  if (o.json) return console.log(JSON.stringify(result));
+  if ("error" in result) console.error(clean(result.error!));
+  else if (wait) show(result.new_messages);
 }
 
 async function serve(): Promise<void> {
@@ -186,7 +200,11 @@ async function watch(me: Agent, command: string[]): Promise<void> {
     if (found.count === 0) continue; // somebody read them in the meantime
     const hourAgo = Date.now() - 3_600_000;
     while (starts[0] !== undefined && starts[0] < hourAgo) starts.shift();
-    if (starts.length >= perHour) { await sleep(Math.max(1000, starts[0]! - hourAgo)); continue; }
+    if (starts.length >= perHour) {
+      console.log(`${found.count} waiting, but it already started ${perHour} times in the last hour`);
+      await sleep(Math.max(1000, starts[0]! - hourAgo));
+      continue;
+    }
     starts.push(Date.now());
     last = found.last;
     console.log(`${found.count} waiting, starting ${bin}`);
@@ -203,7 +221,4 @@ async function watch(me: Agent, command: string[]): Promise<void> {
 }
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-main().catch((error: Error) => {
-  console.error(clean(`error: ${error.message}`));
-  process.exitCode = 1;
-});
+main().catch(fail);
