@@ -4,12 +4,14 @@ import { DocsLayout } from 'fumadocs-ui/layouts/notebook';
 import { Logo } from '@/components/logo';
 import { Provider } from '@/components/provider';
 import { source } from '@/lib/source';
+import { homepage } from '@/package.json';
 import './global.css';
 
 const sans = Inter({ subsets: ['latin'], variable: '--font-inter' });
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains-mono' });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(homepage),
   title: { default: 'A2B Protocol', template: '%s - A2B Protocol' },
   openGraph: { siteName: 'A2B Protocol', type: 'website' },
 };

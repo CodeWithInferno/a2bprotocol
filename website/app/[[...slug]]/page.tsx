@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<'/[[...slug]]'>): P
   const page = source.getPage((await params).slug);
   if (!page) notFound();
   const { title, description } = page.data;
-  return { title, description, openGraph: { title, description } };
+  return { title, description, alternates: { canonical: page.url }, openGraph: { title, description, url: page.url } };
 }
 
 export default async function Page({ params }: PageProps<'/[[...slug]]'>) {

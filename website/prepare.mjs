@@ -5,6 +5,8 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import { dirname, posix, resolve } from 'node:path';
 
 const repo = resolve(import.meta.dirname, '..');
+// where the website is online, for the sitemap and llms.txt
+const { homepage } = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8'));
 
 // tab -> group -> pages: [file in the repository, address on the website]
 const menu = {
@@ -73,7 +75,7 @@ for (const [tab, groups] of Object.entries(menu)) {
       order.push(name);
       const plain = `# ${title}\n\n${body}`;
       write(`public/${slug || 'index'}.md`, plain);
-      index += `- [${title}](/${slug || 'index'}.md): ${description}\n`;
+      index += `- [${title}](${homepage}/${slug || 'index'}.md): ${description}\n`;
       full += `${plain}\n`;
     }
   }
@@ -82,5 +84,8 @@ for (const [tab, groups] of Object.entries(menu)) {
 write('content/meta.json', JSON.stringify({ pages: Object.keys(menu).map((tab) => `(${tab.toLowerCase()})`) }));
 write('public/llms.txt', index);
 write('public/llms-full.txt', full);
+const urls = pages.map(([, slug]) => `  <url><loc>${homepage}/${slug}</loc></url>`).join('\n');
+write('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+write('public/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${homepage}/sitemap.xml\n`);
 cpSync(resolve(repo, 'docs/images'), resolve(import.meta.dirname, 'public/images'), { recursive: true });
 console.log(`${pages.length} pages`);
