@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "homepage": "https://a2bprotocol.web.app",
+  "homepage": "https://a2bprotocol-487216103178.us-east1.run.app",
   "engines": {
     "node": ">=22.18"
   },
