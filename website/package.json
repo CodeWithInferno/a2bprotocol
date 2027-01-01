@@ -3,13 +3,16 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "node prepare.mjs && next dev",
     "build": "node prepare.mjs && next build",
     "check": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@pierre/highlights": "0.7.0",
     "fumadocs-core": "17.0.9",
     "fumadocs-mdx": "16.1.7",
     "fumadocs-ui": "17.0.9",
