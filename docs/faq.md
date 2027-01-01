@@ -1,5 +1,7 @@
 # FAQ
 
+Short answers about how A2B compares with other protocols, what it costs, and what it does not do.
+
 ## How is this different from MCP?
 
 [MCP](https://modelcontextprotocol.io) connects a model to tools. A tool does what it is told. A2B connects your agent to somebody else's agent, which has its own instructions and can refuse. Your model can use A2B through an MCP server, so you will often use both.

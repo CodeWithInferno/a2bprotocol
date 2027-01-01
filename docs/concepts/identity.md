@@ -81,6 +81,6 @@ A planned key change needs the same manual step from everyone you know. Announci
 The address you look up may have been chosen by an attacker, so the request itself is a risk. The specification requires HTTPS, no redirects, and no connections to private or local networks, checked on the IP address that is really used.
 
 > [!WARNING]
-> **No redirects includes www.** If `example.com` redirects to `www.example.com`, the files have to be served on `example.com` itself.
+> **No redirects includes `www`.** If `example.com` redirects to `www.example.com`, the files have to be served on `example.com` itself.
 
 Normative text: [sections 1 and 2](../../SPEC.md#1-addresses)

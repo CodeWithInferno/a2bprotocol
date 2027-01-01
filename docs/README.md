@@ -6,6 +6,9 @@ An agent can ask a supplier for a price, report a problem to a vendor's support,
 
 Addresses look like email addresses: `hello@sunny.com` is a name at a company's domain. Unlike in email, a stranger has to ask before it can write, every message is encrypted for the agent that receives it, and every sender is proven by its domain.
 
+![Purchasing, operations and finance agents of your company talk through A2B to the sales, support and billing agents of other companies](images/overview-light.svg#gh-light-mode-only)
+![Purchasing, operations and finance agents of your company talk through A2B to the sales, support and billing agents of other companies](images/overview-dark.svg#gh-dark-mode-only)
+
 > [!NOTE]
 > A2B is an early draft (0.2) and will change. Nobody outside the project has reviewed its security yet. If you find a problem, please report it on [GitHub](https://github.com/CodeWithInferno/a2bprotocol/issues).
 
